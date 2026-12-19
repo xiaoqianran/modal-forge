@@ -2,4 +2,4 @@
 name = "006-yt-dlp"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["modal[api-proxy-support]>=1.6.3,<2"]
+dependencies = ["modal[api-proxy-support]>=1.7.1,<2"]
