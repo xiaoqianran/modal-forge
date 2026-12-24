@@ -30,6 +30,9 @@ uv run --no-sync modal run app.py --run-gpu --image-path .\input.png --no-paint
 必须已有 Modal 登录配置；未指定 `--run-gpu` 时只打印用法，不调用生成方法。
 首次镜像构建、CUDA 编译及模型下载较慢，后续运行复用镜像与模型缓存。
 
+Shape 在前景检查通过后按请求加载。首个多视角请求只加载 2mv，同一容器连续使用同一后端会复用；切换后端会卸载旧 Shape/Paint，不同时占用两套模型的显存。
+报告中的 `shape_model_reused` 和 `shape_model_setup_seconds` 分别表示是否复用及取得该后端的耗时（冷加载含 Volume 提交）。`total_seconds` 现包含首次 Shape 加载，不含 Modal 排队或容器调度时间；不要直接用它对比旧版冷请求。
+
 ## 质量模式
 
 建议先跑三个 Shape 候选；只有通过几何检查且轮廓得分最高的一份进入 Paint：

@@ -121,7 +121,7 @@ def check_glb(path: Path, require_pbr: bool) -> dict:
 class Hunyuan3D:
     @modal.enter()
     def load(self):
-        """每个容器仅初始化一次 Shape 模型；Paint 按需懒加载。"""
+        """初始化容器环境；通过前景检查后才加载实际请求的 Shape 后端。"""
         import os
         import sys
         from torchvision_fix import apply_fix
@@ -131,31 +131,27 @@ class Hunyuan3D:
             if directory not in sys.path:
                 sys.path.insert(0, directory)
         apply_fix()
-        from hy3dshape.pipelines import Hunyuan3DDiTFlowMatchingPipeline
-
-        self.shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(MODEL)
-        self.shape.to("cuda")
-        self.shape_backend = "2.1"
+        self.shape = None
+        self.shape_backend = None
         self.paint = None
         self.paint_config = None
         self.removers = {}
-        storage.commit()
 
     def get_shape(self, backend):
         if backend != self.shape_backend:
             import gc
             import torch
             from hy3dshape.pipelines import Hunyuan3DDiTFlowMatchingPipeline
-            self.shape = None
-            self.paint = None
-            self.paint_config = None
-            gc.collect()
-            torch.cuda.empty_cache()
+            if self.shape is not None:
+                self.shape = self.shape_backend = None
+                self.paint = self.paint_config = None
+                gc.collect()
+                torch.cuda.empty_cache()
             model, subfolder = (MODEL, "hunyuan3d-dit-v2-1") if backend == "2.1" else (
                 "tencent/Hunyuan3D-2mv", "hunyuan3d-dit-v2-mv")
-            self.shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(model, subfolder=subfolder)
-            self.shape_backend = backend
+            shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(model, subfolder=subfolder)
             storage.commit()
+            self.shape, self.shape_backend = shape, backend
         return self.shape
 
     def get_paint(self, views: int, resolution: int):
@@ -307,7 +303,10 @@ class Hunyuan3D:
                     if not info["accepted"]:
                         return finish("rejected", f"{view} 视图前景几乎消失，未运行 Shape/Paint")
                     shape_input[view] = picture
+            metadata["shape_model_reused"] = self.shape_backend == shape_backend
+            load_start = time.perf_counter()
             self.get_shape(shape_backend)
+            metadata["shape_model_setup_seconds"] = round(time.perf_counter() - load_start, 3)
             metadata["model"] = MODEL if shape_backend == "2.1" else "tencent/Hunyuan3D-2mv"
             from hy3dshape.preprocessors import ImageProcessorV2
             preview_processor = ImageProcessorV2(size=self.shape.image_processor.size,
